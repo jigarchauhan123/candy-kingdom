@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Candy Kingdom</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#3b1466">
+<style>
+*{box-sizing:border-box;margin:0;user-select:none}
+body{height:100dvh;overflow:hidden;overscroll-behavior:none;font:600 16px system-ui,sans-serif;color:#fff;text-align:center;background:linear-gradient(#3b1466,#b83b82 70%,#ff9d6c)}
+#app{height:100%;max-width:520px;margin:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:10px;overflow:auto}
+h1{font:900 44px Georgia,serif;color:#ffe27a;text-shadow:0 4px #7a1f5c}
+button{font:inherit;color:#4a1440;background:linear-gradient(#fff3b0,#ffb938);border:0;border-radius:24px;padding:12px 18px;min-width:48px;box-shadow:0 4px #a85a10}
+button:active{transform:translateY(3px);box-shadow:0 1px #a85a10}
+button:disabled{filter:grayscale(1);opacity:.6}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.map{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;width:100%;overflow:auto;padding:4px;flex:1}
+.map button{border-radius:16px;padding:8px 0;height:58px}
+canvas{touch-action:none;width:min(100%,62dvh);aspect-ratio:1}
+input{width:200px}
+</style><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),N=8,R=Math.random,sleep=t=>new Promise(r=>setTimeout(r,t));
+const COL=['#ef3652','#2f8cff','#ffd21f','#43c85a','#9b4de0','#ff8a1f'],NAME=['strawberry','diamond','star','apple','grape','lemon'];
+let S={open:1,stars:{},coins:200,lives:5,at:Date.now(),inv:{h:3,s:3,m:2,c:1,r:2},sfx:.7,mus:.3,day:''};
+try{Object.assign(S,JSON.parse(localStorage.ck))}catch(e){}
+const save=()=>{try{localStorage.ck=JSON.stringify(S)}catch(e){}};
+function regen(){const n=Math.floor((Date.now()-S.at)/12e5);if(S.lives>=5)S.at=Date.now();else if(n){S.lives=Math.min(5,S.lives+n);S.at+=n*12e5}save()}
+/* audio: synthesised, no files */
+let A,sg,mg,step=0;
+function audio(){if(A){A.resume();return}A=new AudioContext();sg=A.createGain();mg=A.createGain();sg.connect(A.destination);mg.connect(A.destination);vol();
+setInterval(()=>{if(A.state=='running'&&!document.hidden){const n=[0,4,7,9,12,9,7,4,2,5,9,12,7,11,14,11][step++%16];tone(262*2**(n/12),.5,'sine',0,mg,.25)}},330)}
+function vol(){if(A){sg.gain.value=S.sfx;mg.gain.value=S.mus}}
+function tone(f,d,type='triangle',when=0,out=sg,v=.35,to){if(!A)return;const t=A.currentTime+when,o=A.createOscillator(),g=A.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d)}
+const SFX={pick:()=>tone(700,.07),swap:()=>tone(350,.15,'sine',0,sg,.3,700),bad:()=>tone(200,.25,'square',0,sg,.2,90),
+pop:n=>[0,4,7].forEach((s,i)=>tone(440*2**((s+n*2)/12),.15,'triangle',i*.03)),boom:()=>tone(180,.4,'sawtooth',0,sg,.4,40),rain:()=>[0,1,2,3,4,5].forEach(i=>tone(500+i*180,.15,'sine',i*.05)),
+win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.4,'triangle',i*.15)),lose:()=>[392,330,262].forEach((f,i)=>tone(f,.4,'sine',i*.2))};
+addEventListener('pointerdown',e=>{audio();if(e.target.tagName=='BUTTON')SFX.pick()});
+/* levels */
+function level(n){const type=n<4?'score':['score','collect','jelly','choco'][n%4];return{n,type,moves:n<=10?25:n<=30?24:n<=60?23:22,colors:n<=10?5:6,
+goal:type=='score'?1500+n*55:type=='collect'?12+(n>>3):type=='jelly'?Math.min(20,8+(n>>3)):Math.min(14,5+(n>>3)),color:n%5}}
+/* screens */
+let G=null,cv,cx,parts=[];
+const show=h=>{app.innerHTML=h},btn=(t,f,dis)=>`<button onclick="${f}" ${dis?'disabled':''}>${t}</button>`;
+function menu(){G=null;regen();show(`<h1>Candy<br>Kingdom</h1><p>🪙 ${S.coins} ❤️ ${S.lives}</p>${btn('Play','map()')}${btn('Booster shop','shop()')}${btn('Daily reward','daily()',S.day==new Date().toDateString())}${btn('Settings','settings()')}`)}
+function daily(){S.day=new Date().toDateString();S.coins+=100;save();show(`<h1>+100 🪙</h1><p>Come back tomorrow.</p>${btn('Collect','menu()')}`)}
+function map(){G=null;regen();let h=`<p>❤️ ${S.lives} 🪙 ${S.coins}</p><div class="map">`;for(let n=1;n<=100;n++)h+=btn(n+'<br><small>'+('★'.repeat(S.stars[n]||0)||'&nbsp;')+'</small>',`start(${n})`,n>S.open);show(h+'</div>'+btn('Back','menu()'))}
+const ITEMS={h:['🔨 Hammer',80],s:['🔀 Shuffle',60],m:['➕5 moves',100],c:['🌈 Color bomb',150],r:['↔️ Row blast',100]};
+function shop(){show(`<h1>Shop</h1><p>🪙 ${S.coins}</p>`+Object.entries(ITEMS).map(([k,[t,p]])=>btn(`${t} (${S.inv[k]}) for ${p}`,`buy('${k}')`,S.coins<p)).join('')+btn('1 life for 100',`buy('l')`,S.coins<100||S.lives>4)+btn('Back','menu()'))}
+function buy(k){const p=k=='l'?100:ITEMS[k][1];if(S.coins<p)return;S.coins-=p;k=='l'?S.lives++:S.inv[k]++;save();shop()}
+function settings(){show(`<h1>Settings</h1>`+[['mus','Music'],['sfx','Sound']].map(([k,t])=>`<label>${t} (slide left for off)<br><input type="range" min="0" max="1" step=".05" value="${S[k]}" oninput="S.${k}=+this.value;vol();save()"></label>`).join('')+btn('Back','menu()'))}
+/* game */
+const candy=(c,s=0)=>({c,s,l:0,x:0,y:0}),rnd=()=>candy(R()*G.L.colors|0);
+function start(n){regen();if(!S.lives){alert('No lives left. One returns every 20 minutes, or buy one in the shop.');return}
+const L=level(n);G={L,g:[],jelly:Array(64).fill(0),score:0,got:0,moves:L.moves,sel:null,busy:false,tool:null,used:false};
+do{G.g=Array.from({length:64},rnd)}while(runs().length||!hasMove());
+const spots=[...Array(48).keys()].map(i=>i+16).sort(()=>R()-.5).slice(0,L.goal);
+if(L.type=='jelly')spots.forEach(i=>G.jelly[i]=1);if(L.type=='choco')spots.forEach(i=>G.g[i].l=1);
+screen()}
+function screen(){show(`<div id="hud"></div><canvas width="640" height="640"></canvas><div class="row" id="boost"></div>${btn('Pause','pause()')}`);cv=$('canvas');cx=cv.getContext('2d');let down=null;
+const at=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*8|0,y=(e.clientY-b.top)/b.height*8|0;return x>=0&&x<8&&y>=0&&y<8?y*8+x:null};
+const adj=(a,b)=>Math.abs(a%8-b%8)+Math.abs((a>>3)-(b>>3))==1;
+cv.onpointerdown=e=>{const i=at(e);if(!G||G.busy||i==null)return;if(G.tool)return useAt(i);if(G.sel!=null&&adj(G.sel,i))return swap(G.sel,i);G.sel=i;down={i,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!down||!G||G.busy)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;const h=Math.abs(dx)>Math.abs(dy),j=down.i+(h?Math.sign(dx):8*Math.sign(dy)),i=down.i;down=null;if(j>=0&&j<64&&adj(i,j))swap(i,j)};
+cv.onpointerup=()=>down=null;hud()}
+function hud(){const L=G.L,left=need();$('#hud').innerHTML=`<p>Level ${L.n}. Moves ${G.moves}. Score ${G.score}</p><p>${L.type=='score'?'Reach '+L.goal+' points':L.type=='collect'?`Collect ${left} more ${NAME[L.color]}`:L.type=='jelly'?`Clear ${left} jelly`:`Break ${left} chocolate`}</p>`;
+$('#boost').innerHTML=Object.entries(ITEMS).map(([k,[t]])=>btn(t.split(' ')[0]+' '+S.inv[k],`boost('${k}')`,!S.inv[k])).join('')}
+const need=()=>{const L=G.L;return L.type=='score'?Math.max(0,L.goal-G.score):L.type=='collect'?Math.max(0,L.goal-G.got):L.type=='jelly'?G.jelly.filter(x=>x).length:G.g.filter(k=>k&&k.l).length};
+function runs(){const out=[];for(const h of[1,0])for(let a=0;a<8;a++){let r=[];for(let b=0;b<=8;b++){const i=b<8?(h?a*8+b:b*8+a):-1,k=G.g[i];if(r.length&&k&&k.c>=0&&k.c==G.g[r[0]].c){r.push(i);continue}if(r.length>2)out.push({h,r});r=k&&k.c>=0?[i]:[]}}return out}
+const flip=(a,b)=>{const g=G.g;[g[a],g[b]]=[g[b],g[a]]};
+function hasMove(){for(let i=0;i<64;i++)for(const j of[i%8<7?i+1:-1,i<56?i+8:-1]){if(j<0)continue;const a=G.g[i],b=G.g[j];if(a.l||b.l)continue;if(a.s==4||b.s==4||a.s&&b.s)return true;flip(i,j);const m=runs().length;flip(i,j);if(m)return true}return false}
+const rc=(set,r,c)=>{if(r>=0&&r<8&&c>=0&&c<8)set.add(r*8+c)},line=(set,i,h)=>{for(let t=0;t<8;t++)h?rc(set,i>>3,t):rc(set,t,i%8)},area=(set,i,n)=>{for(let y=-n;y<=n;y++)for(let x=-n;x<=n;x++)rc(set,(i>>3)+y,i%8+x)};
+function clear(set,chain){let big=0,rain=0;for(const i of set){const k=G.g[i];if(!k)continue;if(k.s==1||k.s==2){line(set,i,k.s==1);big=1}if(k.s==3){area(set,i,1);big=1}if(k.s==4){rain=1;const c=R()*G.L.colors|0;G.g.forEach((o,j)=>o&&o.c==c&&set.add(j))}}
+for(const i of set){const k=G.g[i];if(!k)continue;G.score+=60*chain;if(k.c==G.L.color)G.got++;G.jelly[i]=0;for(let p=0;p<5&&parts.length<150;p++)parts.push({x:i%8*80+40,y:(i>>3)*80+40,vx:R()*8-4,vy:R()*8-5,t:1,c:COL[k.c]||'#fff'});G.g[i]=null}
+rain?SFX.rain():big?SFX.boom():SFX.pop(chain)}
+async function fall(){for(let c=0;c<8;c++){let w=7;for(let r=7;r>=0;r--){const k=G.g[r*8+c];if(!k)continue;if(w!=r){G.g[w*8+c]=k;G.g[r*8+c]=null;k.y-=w-r}w--}const gap=w+1;for(;w>=0;w--){const k=rnd();k.y=-gap;G.g[w*8+c]=k}}await sleep(260)}
+async function cascade(moved=[]){let chain=1,m;while((m=runs()).length){const set=new Set(),make={},count={};m.forEach(x=>x.r.forEach(i=>{set.add(i);count[i]=(count[i]||0)+1}));
+for(const{r}of m){const p=r.find(i=>moved.includes(i))??r[r.length>>1],cross=r.find(i=>count[i]>1);if(r.length>4)make[p]=4;else if(cross!=null)make[cross]=3;else if(r.length==4)make[p]=moved.length?(Math.abs(moved[0]-moved[1])==1?2:1):1+(R()*2|0)}
+const col={};for(const i in make)col[i]=G.g[i].c;clear(set,chain);for(const i in make)G.g[i]=candy(make[i]==4?-1:col[i],make[i]);await sleep(180);await fall();hud();moved=[];chain++}}
+async function swap(a,b){const g=G.g;G.sel=null;if(g[a].l||g[b].l){SFX.bad();return}G.busy=true;
+const slide=()=>{g[a].x=b%8-a%8;g[a].y=(b>>3)-(a>>3);g[b].x=-g[a].x;g[b].y=-g[a].y};flip(a,b);g[a].x=b%8-a%8;g[a].y=(b>>3)-(a>>3);g[b].x=a%8-b%8;g[b].y=(a>>3)-(b>>3);SFX.swap();await sleep(200);
+let p=g[b],q=g[a];const special=p.s==4||q.s==4||p.s&&q.s;
+if(!special&&!runs().length){flip(a,b);g[a].x=b%8-a%8;g[a].y=(b>>3)-(a>>3);g[b].x=a%8-b%8;g[b].y=(a>>3)-(b>>3);SFX.bad();await sleep(220);G.busy=false;return}
+G.moves--;G.used=true;
+if(special){const set=new Set([a,b]);if(q.s==4)[p,q]=[q,p];
+if(p.s==4){if(q.s==4)g.forEach((_,i)=>set.add(i));else g.forEach((o,i)=>{if(o.c==q.c){if(q.s)o.s=q.s==3?3:1+(R()*2|0);set.add(i)}});p.s=0;if(q.s==4)q.s=0}
+else{const n=(p.s==3)+(q.s==3);p.s=q.s=0;if(n==2)area(set,b,2);else for(let d=-n;d<=n;d++){const r=(b>>3)+d,c=b%8+d;if(r>=0&&r<8)line(set,r*8+b%8,1);if(c>=0&&c<8)line(set,(b>>3)*8+c,0)}}
+clear(set,2);await sleep(250);await fall()}
+await cascade([a,b]);finish()}
+function finish(){hud();if(!need())return end(true);if(G.moves<=0)return end(false);let t=0;while(!hasMove()&&t++<50)shuffle();G.busy=false}
+function shuffle(){let t=0;do{G.g.sort(()=>R()-.5)}while((runs().length||!hasMove())&&++t<200)}
+function boost(k){if(G.busy||!S.inv[k])return;if(k=='m'){S.inv.m--;G.moves+=5;save();SFX.rain();hud()}else if(k=='s'){S.inv.s--;shuffle();save();SFX.swap()}else{G.tool=k;$('#hud').innerHTML='<p>Tap a candy to use it</p>'}}
+async function useAt(i){const k=G.tool,set=new Set();G.tool=null;G.busy=true;S.inv[k]--;save();if(k=='h')set.add(i);if(k=='r')line(set,i,1);if(k=='c'){const c=G.g[i].c;G.g.forEach((o,j)=>o.c==c&&set.add(j))}clear(set,1);await sleep(200);await fall();await cascade();finish()}
+function end(won){const n=G.L.n,score=G.score,left=G.moves;G=null;let h;
+if(won){const st=left>=8?3:left>=3?2:1,coin=S.stars[n]?10:30+st*10;S.stars[n]=Math.max(st,S.stars[n]||0);S.open=Math.max(S.open,Math.min(100,n+1));S.coins+=coin;SFX.win();h=`<h1>${'★'.repeat(st)}</h1><p>Level complete! Score ${score}<br>+${coin} coins</p>${n<100?btn('Next level',`start(${n+1})`):''}`}
+else{S.lives=Math.max(0,S.lives-1);SFX.lose();h=`<h1>Out of moves</h1><p>Score ${score}</p>${btn('Try again',`start(${n})`)}`}save();show(h+btn('Level map','map()'))}
+function pause(){if(!G||G.busy||$('#pm'))return;const d=document.createElement('div');d.id='pm';d.style.cssText='position:fixed;inset:0;background:#2a0d4af2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px';d.innerHTML=`<h1>Paused</h1>${btn('Resume',"$('#pm').remove()")}${btn('Quit level','quit()')}`;app.append(d)}
+function quit(){if(G.used){S.lives=Math.max(0,S.lives-1);save()}map()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){A&&A.suspend();pause()}else A&&A.resume()});
+/* drawing */
+function shape(c){cx.beginPath();if(c==0){cx.moveTo(0,30);cx.bezierCurveTo(-48,0,-30,-38,0,-20);cx.bezierCurveTo(30,-38,48,0,0,30)}
+else if(c==1){[[0,-32],[28,0],[0,32],[-28,0]].forEach(p=>cx.lineTo(...p))}else if(c==2)for(let i=0;i<10;i++){const r=i%2?16:34,a=i*Math.PI/5-Math.PI/2;cx.lineTo(r*Math.cos(a),r*Math.sin(a))}
+else if(c==3){cx.arc(-9,3,23,0,7);cx.arc(9,3,23,0,7)}else if(c==4)[[-14,-12],[14,-12],[0,-14],[-8,8],[9,8],[0,22]].forEach(([x,y])=>{cx.moveTo(x+13,y);cx.arc(x,y,13,0,7)});else cx.ellipse(0,0,33,23,-.6,0,7);cx.closePath();cx.fill()}
+function draw(){requestAnimationFrame(draw);if(!G||!cv.isConnected)return;cx.clearRect(0,0,640,640);
+for(let i=0;i<64;i++){const X=i%8*80,Y=(i>>3)*80;cx.fillStyle=G.jelly[i]?'#ff8fd8aa':(i+(i>>3))%2?'#0003':'#0005';cx.fillRect(X,Y,80,80)}
+G.g.forEach((k,i)=>{if(!k)return;k.x*=.78;k.y*=.78;cx.save();cx.translate((i%8+k.x)*80+40,((i>>3)+k.y)*80+40);if(G.sel==i){const s=1.1+Math.sin(Date.now()/100)*.05;cx.scale(s,s)}
+if(k.s==4){cx.fillStyle='#3a1d12';cx.beginPath();cx.arc(0,0,31,0,7);cx.fill();COL.forEach((c,j)=>{cx.fillStyle=c;cx.beginPath();cx.arc(18*Math.cos(j+Date.now()/600),18*Math.sin(j+Date.now()/600),6,0,7);cx.fill()})}
+else{cx.fillStyle=COL[k.c];shape(k.c);cx.fillStyle='#fff8';cx.beginPath();cx.ellipse(-9,-11,9,5,-.6,0,7);cx.fill();if(k.c==0||k.c==3){cx.fillStyle='#2c8a3a';cx.fillRect(-3,-32,6,13)}
+cx.strokeStyle='#fff';cx.lineWidth=5;if(k.s==1||k.s==2)for(const o of[-10,4,18]){cx.beginPath();k.s==1?(cx.moveTo(-24,o),cx.lineTo(24,o)):(cx.moveTo(o,-24),cx.lineTo(o,24));cx.stroke()}if(k.s==3){cx.strokeRect(-28,-28,56,56)}}
+if(k.l){cx.fillStyle='#5a2d0ccc';cx.fillRect(-36,8,72,28)}cx.restore()});
+parts=parts.filter(p=>(p.t-=.035)>0);for(const p of parts){p.x+=p.vx;p.y+=p.vy+=.3;cx.globalAlpha=p.t;cx.fillStyle=p.c;cx.fillRect(p.x,p.y,8,8)}cx.globalAlpha=1}
+draw();show('<h1>Candy<br>Kingdom</h1>'+btn('Start','menu()'));
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></html>
